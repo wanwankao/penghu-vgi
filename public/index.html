@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>澎湖活地名 VGI — 澎湖觀光景點地名群眾外包地圖系統</title>
+  <meta
+    name="description"
+    content="澎湖觀光景點與在地俗稱地名群眾外包地理資訊系統（VGI），支援新增景點地名、管理者審核公布、輸入次數熱點圖、操作者身份記錄、沙盒環境隔離，以及 WGS84 與 TWD97 座標匯出。"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="vendor/leaflet.css" />
+  <link rel="stylesheet" href="vendor/MarkerCluster.Default.css" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <main id="app_shell">
+    <!-- ==================== LEFT MAP STAGE ==================== -->
+    <section id="map_stage" aria-label="澎湖群島互動地圖">
+      <div id="mapa"></div>
+
+      <!-- Top-center non-overlapping stack: Sandbox Banner + Township Quick Jump Bar -->
+      <div class="map-top-stack">
+        <div id="sandbox_banner" class="sandbox-map-banner" role="status">
+          <span id="sandbox_banner_text">
+            <strong>沙盒隔離環境（Demo）：</strong>目前新增或審核的資料皆獨立暫存於專屬沙盒，不會污染正式資料庫。
+          </span>
+          <div class="sandbox-banner-actions">
+            <button type="button" id="btn_banner_explain" class="link-inline-btn">機制說明</button>
+            <button type="button" id="btn_banner_close" class="banner-close-btn" aria-label="關閉提示">×</button>
+          </div>
+        </div>
+
+        <nav id="township_jump_bar" class="township-jump-bar" aria-label="澎湖各鄉市快速跳轉"></nav>
+      </div>
+
+      <!-- Top-left Geocoder / Place Search -->
+      <div class="map-search-box">
+        <div id="map_search_bar" class="map-search-bar">
+          <button
+            type="button"
+            id="btn_search_toggle"
+            class="map-search-toggle"
+            title="搜尋澎湖景點、俗稱或輸入經緯度"
+            aria-label="搜尋地名或座標"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+            </svg>
+          </button>
+          <input
+            type="search"
+            id="input_map_search"
+            class="map-search-input"
+            placeholder="搜尋地名、俗稱（如豬母水）或 23.56,119.56"
+            autocomplete="off"
+          />
+        </div>
+        <div id="map_search_results" class="map-search-results" role="listbox"></div>
+      </div>
+
+      <!-- Top-right Basemap Switcher (modeled on zj-demo Letecká 64x64 thumbnail) -->
+      <div class="basemap-switcher">
+        <button
+          type="button"
+          id="btn_basemap_thumb"
+          class="basemap-thumb-btn"
+          title="切換底圖（街道淡化底圖／衛星正射影像／臺灣通用電子地圖）"
+        >
+          <div id="basemap_thumb_preview" class="basemap-thumb-preview">
+            <span id="basemap_thumb_label" class="basemap-thumb-label">衛星影像</span>
+          </div>
+        </button>
+        <div id="basemap_menu" class="basemap-menu">
+          <button type="button" class="basemap-option active" data-basemap="osm_muted" id="opt_basemap_osm">
+            <span>清爽街道底圖（預設）</span>
+          </button>
+          <button type="button" class="basemap-option" data-basemap="nlsc_emap" id="opt_basemap_nlsc">
+            <span>臺灣通用電子地圖</span>
+          </button>
+          <button type="button" class="basemap-option" data-basemap="satellite" id="opt_basemap_sat">
+            <span>高解析衛星／正射影像</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom-left Map Visualization & Input-Count Heatmap Dock -->
+      <div class="map-viz-dock">
+        <div id="heatmap_control_panel" class="heatmap-control-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="color:var(--basalt-900);">點位輸入次數熱點圖</strong>
+            <span id="heat_summary_stat" style="font-family:var(--font-mono);color:var(--navy-800);font-weight:700;"></span>
+          </div>
+          <div class="heat-legend-bar" aria-hidden="true"></div>
+          <div class="heat-legend-labels">
+            <span>低頻輸入 (1 次)</span>
+            <span id="heat_mid_label">中頻</span>
+            <span id="heat_max_label">高頻熱區</span>
+          </div>
+          <div class="heat-filter-row">
+            <span style="color:var(--basalt-500);font-weight:600;">依填答身份篩選：</span>
+            <div id="heat_role_pills" class="heat-role-pills">
+              <button type="button" class="heat-role-pill active" data-heat-role="all" id="btn_heat_role_all">全部</button>
+              <button type="button" class="heat-role-pill" data-heat-role="resident" id="btn_heat_role_resident">澎湖居民</button>
+              <button type="button" class="heat-role-pill" data-heat-role="tourist" id="btn_heat_role_tourist">遊客</button>
+              <button type="button" class="heat-role-pill" data-heat-role="scholar" id="btn_heat_role_scholar">學者</button>
+              <button type="button" class="heat-role-pill" data-heat-role="other" id="btn_heat_role_other">其他</button>
+            </div>
+          </div>
+          <div class="heat-filter-row">
+            <label for="input_heat_radius" style="color:var(--basalt-500);font-weight:600;">熱區影響半徑：</label>
+            <input
+              type="range"
+              id="input_heat_radius"
+              min="18"
+              max="55"
+              value="34"
+              style="flex:1;accent-color:var(--navy-800);"
+            />
+            <span id="heat_radius_val" style="font-family:var(--font-mono);min-width:34px;text-align:right;">34px</span>
+          </div>
+        </div>
+
+        <div class="viz-mode-switch" role="tablist" aria-label="地圖呈現模式">
+          <button type="button" class="viz-mode-btn active" data-viz="clusters" id="btn_viz_clusters">
+            群聚點位圖
+          </button>
+          <button type="button" class="viz-mode-btn" data-viz="heatmap" id="btn_viz_heatmap">
+            輸入次數熱點圖
+          </button>
+          <button type="button" class="viz-mode-btn" data-viz="both" id="btn_viz_both">
+            熱點＋點位疊加
+          </button>
+        </div>
+
+        <div id="coord_live_bar" class="coord-live-bar">
+          WGS84: 23.56500, 119.57500 ｜ TWD97(澎湖119): 309612, 2606948
+        </div>
+      </div>
+
+      <!-- Bottom-right Sandbox Controls (modeled on zj-demo #demo-controls) -->
+      <div id="sandbox_floating_dock" class="sandbox-floating-dock">
+        <span id="sandbox_status_dot" class="sandbox-dot"></span>
+        <span id="sandbox_dock_label">沙盒暫存變更：0 筆</span>
+        <button type="button" id="btn_reset_sandbox" class="btn btn-secondary btn-sm">
+          重置沙盒
+        </button>
+      </div>
+
+      <!-- Mobile Panel Expand Toggle -->
+      <button type="button" id="btn_mobile_expand" class="mobile-panel-toggle">
+        展開操作面板
+      </button>
+    </section>
+
+    <!-- ==================== RIGHT INTERACTIVE SIDE PANEL ==================== -->
+    <aside id="side_panel" aria-label="地名資訊與操作面板">
+      <header id="side_panel_head">
+        <div class="brand-group">
+          <div id="brand_home_btn" class="brand-wordcloud-badge" title="返回總覽首頁">
+            <span class="wc-row-1">頂隙滬 · 豬母水</span>
+            <span class="wc-row-2">澎湖活地名</span>
+            <span class="wc-row-3">媽宮 · 摩西分海</span>
+          </div>
+          <div class="brand-titles">
+            <h1>澎湖活地名 VGI</h1>
+            <p class="brand-subtitle">觀光景點與通俗地名群眾外包系統</p>
+          </div>
+        </div>
+        <div class="head-nav-links">
+          <button type="button" id="btn_open_help" class="head-link-btn">說明</button>
+          <button type="button" id="btn_open_admin" class="head-link-btn">
+            <span>管理後台</span>
+            <span id="header_pending_badge" class="pending-count-pill">3</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Operator Identity Status / Quick Selector (Requirement #4 + zj-demo #alert_login_demografie) -->
+      <section id="identity_bar" class="identity-status-box needs-selection" aria-label="操作者身份設定">
+        <div class="identity-top-row">
+          <span id="identity_summary_text">
+            <strong>操作者身份（必填）：</strong>請先點選您的身份以開始新增或回饋地名
+          </span>
+          <button type="button" id="btn_open_respondent_modal" class="link-inline-btn">
+            詳細背景問卷
+          </button>
+        </div>
+        <div id="identity_quick_roles" class="identity-quick-roles">
+          <button type="button" class="role-quick-btn" data-role="resident" id="btn_quick_role_resident">澎湖居民</button>
+          <button type="button" class="role-quick-btn" data-role="tourist" id="btn_quick_role_tourist">遊客</button>
+          <button type="button" class="role-quick-btn" data-role="scholar" id="btn_quick_role_scholar">學者</button>
+          <button type="button" class="role-quick-btn" data-role="other" id="btn_quick_role_other">其他身份</button>
+        </div>
+      </section>
+
+      <!-- Dynamic Side Panel Content -->
+      <div id="side_panel_body"></div>
+
+      <!-- Footer -->
+      <footer id="side_panel_bottom">
+        <span>參考架構：TUL Živá jména VGI ｜ 座標系：WGS84 &amp; TWD97</span>
+        <button type="button" id="btn_footer_admin_shortcut" class="link-inline-btn">審核與匯出</button>
+      </footer>
+    </aside>
+  </main>
+
+  <!-- ==================== MODAL 1: RESPONDENT QUESTIONNAIRE ==================== -->
+  <div id="respondent_modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="respondent_modal_title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="respondent_modal_title">操作者身份與背景資料設定</h2>
+        <button type="button" id="btn_close_respondent_modal" class="banner-close-btn" aria-label="關閉">×</button>
+      </div>
+      <form id="form_respondent">
+        <div class="modal-body">
+          <p style="margin:0 0 14px;font-size:13px;color:var(--basalt-700);line-height:1.55;">
+            為分析不同群體（澎湖在地居民、觀光遊客、學者研究人員與其他身份）對澎湖觀光景點名稱與在地俗稱的認知差異，操作前請設定您的身份類別。所有資料均採匿名研究處理。
+          </p>
+
+          <div class="form-group">
+            <label class="form-label">1. 您的操作者身份類別 *（必選）</label>
+            <div id="modal_role_cards" class="role-selector-grid"></div>
+          </div>
+
+          <div id="role_dynamic_fields" class="form-group"></div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="form-group">
+              <label for="resp_gender" class="form-label">2. 性別（選填）</label>
+              <select id="resp_gender" class="select-control">
+                <option value="">— 不透露／略過 —</option>
+                <option value="男">男</option>
+                <option value="女">女</option>
+                <option value="其他">其他</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="resp_birth_year" class="form-label">3. 出生西元年（選填）</label>
+              <input
+                type="number"
+                id="resp_birth_year"
+                class="input-control"
+                min="1925"
+                max="2020"
+                placeholder="例如：1992"
+              />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="resp_education" class="form-label">4. 最高教育程度（選填）</label>
+            <select id="resp_education" class="select-control">
+              <option value="">— 請選擇（選填） —</option>
+              <option value="國中及以下">國中及以下</option>
+              <option value="高中職">高中職</option>
+              <option value="大學／專科">大學／專科</option>
+              <option value="碩博士">碩博士</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="margin-bottom:4px;">
+            <label class="radio-label" style="align-items:flex-start;">
+              <input type="checkbox" id="resp_consent" checked required style="margin-top:3px;" />
+              <span style="font-size:12.5px;color:var(--basalt-700);line-height:1.45;">
+                我了解本系統目前運行於獨立沙盒／群眾外包地名研究環境，並同意將所填答之匿名地名資訊供學術與觀光地理分析使用。*
+              </span>
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btn_cancel_respondent" class="btn btn-secondary">取消</button>
+          <button type="submit" id="btn_save_respondent" class="btn btn-dark">儲存身份設定</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: HELP & SANDBOX ARCHITECTURE GUIDE ==================== -->
+  <div id="help_modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help_modal_title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="help_modal_title">系統使用說明與沙盒機制指南</h2>
+        <button type="button" id="btn_close_help_modal" class="banner-close-btn" aria-label="關閉">×</button>
+      </div>
+      <div class="modal-body" style="font-size:13.5px;line-height:1.65;color:var(--basalt-700);">
+        <h3 style="margin:0 0 6px;color:var(--basalt-900);font-size:15px;">1. 什麼是「澎湖活地名 VGI」？</h3>
+        <p style="margin:0 0 14px;">
+          本系統參考捷克利貝雷茨技術大學（TUL）<em>Živá jména（Living Names）</em>群眾外包地名圖台架構設計，專門收集澎湖群島各觀光景點的<strong>官方名稱、台語傳統地名（如「頂隙滬」、「豬母水」、「媽宮」）、社群新興俗稱（如「摩西分海」、「澎湖天堂路」）與地方故事</strong>。
+        </p>
+
+        <h3 style="margin:0 0 6px;color:var(--basalt-900);font-size:15px;">2. 如何新增點位與補充地名？</h3>
+        <ul style="margin:0 0 14px;padding-left:20px;">
+          <li><strong>設定身份：</strong>先在右上方選擇您是「澎湖居民」、「遊客」、「學者」或「其他身份」。</li>
+          <li><strong>新增景點點位：</strong>點擊右側「＋ 在地圖新增景點點位」，於地圖點選位置（可拖曳粉紅色圓環微調座標），填寫地名、使用習慣、分類與故事後送出。</li>
+          <li><strong>補充現有點位：</strong>點擊地圖上的任何圓點，即可新增「其他稱呼變體」、「補充故事備註」或回報「地名熟悉度」。</li>
+          <li><strong>審核後公布：</strong>新送出的點位與變體會進入「待審核」佇列，經管理者於後台核准後即正式公開於地圖！</li>
+        </ul>
+
+        <h3 style="margin:0 0 6px;color:var(--basalt-900);font-size:15px;">3. 沙盒隔離環境如何保護正式資料庫？</h3>
+        <p style="margin:0 0 14px;">
+          在預設沙盒模式下，每位操作者的所有新增、修改與審核測試均隔離儲存於獨立的 <code>Sandbox Workspace</code> 中，<strong>完全不會寫入或污染底層正式基準資料庫</strong>。隨時點擊地圖右下角「重置沙盒」即可一鍵還原初始乾淨狀態。即使於正式上線收件模式，公開訪客輸入之資料亦會先隔離於待審核緩衝區（Staging Queue），經管理員審核通過才會發布。
+        </p>
+
+        <h3 style="margin:0 0 6px;color:var(--basalt-900);font-size:15px;">4. 熱點圖與雙座標匯出（WGS84 &amp; TWD97）</h3>
+        <p style="margin:0;">
+          地圖左下角可一鍵切換「輸入次數熱點圖」，系統依各點位累計之輸入與回報次數動態繪製空間熱區，並支援依「澎湖居民／遊客／學者／其他」分群檢視。管理後台支援匯出 CSV（Excel 相容 UTF-8 BOM）、逐筆明細 CSV、GeoJSON 與 JSON，內建 <strong>WGS84 (EPSG:4326)</strong>、<strong>TWD97 地理經緯度 (EPSG:3824)</strong>、<strong>TWD97 二度分帶澎湖專用帶 (EPSG:3825, 中央經線 119°E)</strong> 與 <strong>臺灣本島帶 (EPSG:3826, 121°E)</strong>。
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn_ok_help_modal" class="btn btn-dark">了解並開始使用</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: ADMIN MODERATION & EXPORT CONSOLE ==================== -->
+  <div id="admin_modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="admin_modal_title">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h2 id="admin_modal_title">管理者審核與資料匯出後台</h2>
+          <span id="admin_env_badge" class="badge badge-pending">沙盒隔離模式</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" id="btn_admin_logout" class="btn btn-secondary btn-sm" style="display:none;">登出管理員</button>
+          <button type="button" id="btn_close_admin_modal" class="banner-close-btn" aria-label="關閉">×</button>
+        </div>
+      </div>
+      <div id="admin_modal_body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast_stack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Local Vendor & Application Scripts -->
+  <script src="vendor/leaflet.js"></script>
+  <script src="vendor/leaflet.markercluster.js"></script>
+  <script src="vendor/leaflet-heat.js"></script>
+  <script src="vendor/proj4.js"></script>
+  <script src="shared/coords.js"></script>
+  <script src="shared/seed-data.js"></script>
+  <script src="js/cloud-config.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

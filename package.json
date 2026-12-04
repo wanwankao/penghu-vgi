@@ -1,0 +1,20 @@
+{
+  "name": "penghu-vgi",
+  "version": "1.0.0",
+  "description": "澎湖觀光景點地名群眾外包地圖系統 (Penghu Tourism & Vernacular Toponyms VGI)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "leaflet": "^1.9.4",
+    "leaflet.heat": "^1.0.1",
+    "leaflet.markercluster": "^2.0.0",
+    "proj4": "^2.19.0"
+  }
+}
